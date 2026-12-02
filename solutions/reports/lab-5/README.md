@@ -1,0 +1,39 @@
+# Лабораторная работа №5
+
+**Тема:** Введение в Kubernetes: развёртывание приложения с PostgreSQL и Redis  
+**Студент:** Аннин Макар Дмитриевич  
+**Группа:** К3320  
+**ИСУ:** 465018
+
+## Файлы отчёта
+
+- [PDF-отчёт](ЛР5_Аннин_МД_465018.pdf)
+- [Титульная страница](main.tex)
+- [Текст отчёта](Paper.tex)
+- [Стиль оформления](gost.sty)
+
+## Реальные скриншоты
+
+Скриншоты сделаны с экрана компьютера во время работы Minikube и проверки приложения.
+
+1. [Кластер, поды, сервисы и PVC](images/step-01-cluster-resources.png)
+2. [ConfigMap и Secret без раскрытия значений](images/step-02-configmap-secret.png)
+3. [Hostname пода и проверка API](images/step-03-api-health.png)
+4. [Кэширование погоды в Redis](images/step-04-redis-cache.png)
+5. [Сохранение заметок после перезапуска PostgreSQL](images/step-05-postgres-persistence.png)
+6. [ReadinessProbe, LivenessProbe и Ready=True](images/step-06-probes.png)
+
+## Результат
+
+- Приложение, PostgreSQL и Redis работают в Kubernetes.
+- PostgreSQL использует PVC размером 1 GiB.
+- Конфигурация приложения хранится в ConfigMap, секретные данные — в Secret.
+- Приложение доступно через NodePort 30081.
+- /health возвращает healthy, PostgreSQL и Redis доступны.
+- Первый запрос погоды идёт из API, повторный — из Redis.
+- Заметки сохраняются после пересоздания пода PostgreSQL.
+- Readiness- и liveness-пробы проходят успешно.
+
+Настоящий файл app-secret.yaml с паролями и ключом не добавлен в GitHub. В отчёте приведён только учебный пример app-secret.example.yaml.
+
+Репозиторий: https://github.com/VAPPROSS2/course-cont-orch-app/tree/lab-5

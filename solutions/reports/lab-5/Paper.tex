@@ -1,0 +1,223 @@
+\reportelement{Введение}
+
+Цель лабораторной работы — развернуть приложение Personal Assistant из предыдущей работы в локальном кластере Kubernetes. Вместо Docker Compose для запуска сервисов используются ресурсы Kubernetes: Deployment, Service, ConfigMap, Secret и PersistentVolumeClaim.
+
+Я развернул FastAPI-приложение, PostgreSQL и Redis. Затем проверил доступность API, работу кэша, сохранение заметок после перезапуска пода PostgreSQL и состояние readiness- и liveness-проб.
+
+\begin{table}[H]
+  \caption{Персональные параметры и параметры окружения}\label{tab:parameters}
+  \centering
+  \begin{tabularx}{\textwidth}{|p{0.48\textwidth}|X|}
+    \hline
+    Параметр & Значение\\ \hline
+    ФИО & Аннин Макар Дмитриевич\\ \hline
+    Группа & К3320\\ \hline
+    Номер ИСУ & 465018\\ \hline
+    Персональный префикс & \texttt{annin}\\ \hline
+    \texttt{APP\_OWNER} & \texttt{annin} (персональный префикс)\\ \hline
+    Секретный ключ & Сформирован по шаблону задания; значение хранится в Secret и не публикуется\\ \hline
+    Последние две цифры ИСУ & \texttt{18}\\ \hline
+    Имя базы данных & \texttt{annin18}\\ \hline
+    Пользователь PostgreSQL & \texttt{user\_18}\\ \hline
+    Порт приложения & \texttt{8018}\\ \hline
+    NodePort приложения & \texttt{30081}\\ \hline
+    Время жизни Redis-кэша & \texttt{120} секунд\\ \hline
+    PVC PostgreSQL & \texttt{postgres-pvc}, 1 GiB\\ \hline
+    Образ приложения & \texttt{annin-assistant:lab5}\\ \hline
+    Minikube & \texttt{v1.39.0}, Docker driver\\ \hline
+    Kubernetes & \texttt{v1.37.0}\\ \hline
+    kubectl & \texttt{v1.37.3}\\ \hline
+    Docker Engine & \texttt{28.5.2}\\ \hline
+    Операционная система узла & Debian GNU/Linux 12, WSL2\\ \hline
+    Контейнерная среда узла & \texttt{containerd 2.3.4}\\ \hline
+  \end{tabularx}
+\end{table}
+
+Секретный ключ формируется по условию задания: слово \texttt{secret}, последние две цифры ИСУ и фамилия латиницей. Реальное значение ключа и пароль PostgreSQL хранятся в Kubernetes Secret и в отчёте не публикуются.
+
+\chapter{Ход выполнения}
+
+\section{Подготовка локального кластера и образа}
+
+Для работы я использовал Minikube с Docker driver. Кластер состоит из одного узла \texttt{minikube}. Его состояние проверил командами:
+
+\begin{code}
+minikube status
+minikube profile list
+kubectl get nodes -o wide
+\end{code}
+
+Для повторного создания такого кластера можно использовать команду:
+
+\begin{code}
+minikube start --driver=docker --cpus=2 --memory=4096
+\end{code}
+
+Приложение собрано в Docker-образ \texttt{annin-assistant:lab5}. Образ загружается во внутреннее хранилище Minikube, чтобы Kubernetes мог запускать его без публикации в Docker Hub:
+
+\begin{code}
+docker build -t annin-assistant:lab5 .
+minikube image load annin-assistant:lab5
+\end{code}
+
+После запуска я проверил, что узел Kubernetes находится в состоянии \texttt{Ready}, а поды приложения, PostgreSQL и Redis запущены.
+
+\reportscreenshot{images/step-01-cluster-resources.png}{Состояние Minikube, подов, сервисов и PVC PostgreSQL}{fig:cluster}
+
+\section{Развёртывание PostgreSQL и Redis}
+
+Для PostgreSQL я создал PersistentVolumeClaim \texttt{postgres-pvc} размером 1 GiB. Он запрашивает постоянное хранилище для файлов базы данных. В Deployment PostgreSQL этот том подключён к каталогу данных контейнера.
+
+Для базы создан Service типа ClusterIP с именем \texttt{postgres}. Он даёт приложению постоянное внутреннее DNS-имя и порт \texttt{5432}.
+
+Redis развёрнут отдельными Deployment и Service с именем \texttt{redis}. Он доступен внутри кластера по адресу \texttt{redis:6379}. Порт Redis наружу не публикуется, так как к нему обращается только приложение.
+
+Основные ресурсы я применил одной командой из каталога \path{solutions/assist-py}:
+
+\begin{code}
+kubectl apply -f k8s/
+kubectl get deployments
+kubectl get services
+kubectl get pvc
+\end{code}
+
+После применения манифестов PVC получил статус \texttt{Bound}, то есть Kubernetes выделил для базы постоянное хранилище.
+
+\section{Настройка ConfigMap и Secret}
+
+В ConfigMap \texttt{app-config} я вынес настройки, которые не являются секретными: владельца приложения, порт, имя пользователя и базы PostgreSQL, адрес Redis и время жизни кэша.
+
+В Kubernetes Secret \texttt{app-secret} находятся чувствительные значения: \texttt{APP\_SECRET}, \texttt{POSTGRES\_PASSWORD} и строка подключения \texttt{DATABASE\_URL}. Приложение получает переменные из ConfigMap и Secret через \texttt{envFrom}.
+
+Файл с настоящими значениями называется \path{k8s/app-secret.yaml} и добавлен в \texttt{.gitignore}. В репозитории хранится только \path{app-secret.example.yaml} с учебными значениями. Поэтому пароли и ключ не попадают в GitHub.
+
+\reportscreenshot{images/step-02-configmap-secret.png}{Значения ConfigMap и список ключей Secret без раскрытия самих значений}{fig:config-secret}
+\section{Развёртывание FastAPI-приложения}
+
+Для приложения создан Deployment \texttt{app} с одной репликой. Он запускает образ \texttt{annin-assistant:lab5} и передаёт контейнеру настройки из ConfigMap и Secret.
+
+Для доступа с компьютера я создал Service типа NodePort. Внутренний порт приложения — \texttt{8018}, внешний порт узла — \texttt{30081}. PostgreSQL и Redis остаются доступны только внутри кластера через свои ClusterIP-сервисы.
+
+Состояние подов и сервисов я проверял командами:
+
+\begin{code}
+kubectl get pods -o wide
+kubectl get services
+kubectl logs deploy/app
+\end{code}
+
+Главная страница приложения вернула приветствие и имя пода в поле \texttt{hostname}. Это показывает, что запрос обслуживает именно Kubernetes Pod. Эндпоинт \texttt{/health} вернул статус \texttt{healthy}; подключения к PostgreSQL и Redis доступны.
+
+\reportscreenshot{images/step-03-api-health.png}{Ответы API: hostname пода, персональные параметры и состояние PostgreSQL и Redis}{fig:api-health}
+
+\section{Проверка API и Redis-кэша}
+
+Я проверил основные эндпоинты, которые использовались в предыдущей лабораторной работе:
+
+\begin{itemize}
+  \item \texttt{GET /} — приветствие, имя пода и время сервера;
+  \item \texttt{GET /health} — состояние приложения, PostgreSQL и Redis;
+  \item \texttt{GET /weather/\{city\}} — получение погоды и проверка кэша;
+  \item \texttt{POST /notes} — добавление заметки;
+  \item \texttt{GET /notes} — получение сохранённых заметок.
+\end{itemize}
+
+Для проверки кэширования я дважды запросил погоду для Москвы. При первом обращении приложение получило данные от внешнего API, поэтому в ответе было \texttt{"source": "api"}. Повторный запрос вернул те же данные из Redis с полем \texttt{"source": "cache"}.
+
+Время хранения записи составляет 120 секунд. Ключ Redis имеет вид \texttt{weather:annin:moscow}. Дополнительно я проверил статистику кэша и оставшееся время жизни ключа.
+
+\reportscreenshot{images/step-04-redis-cache.png}{Первый запрос погоды из API, повторный запрос из Redis и TTL ключа}{fig:redis-cache}
+
+\section{Проверка постоянного хранения PostgreSQL}
+
+Чтобы проверить сохранность данных, я добавил заметку через \texttt{POST /notes}, а затем удалил только под PostgreSQL. Deployment автоматически создал новый под. Сам PersistentVolumeClaim при этом остался подключённым к базе.
+
+После запуска нового пода я снова запросил \texttt{GET /notes}. Созданная до перезапуска заметка осталась в списке. Значит, данные хранятся в постоянном томе, а не только во временной файловой системе контейнера.
+
+Для проверки использовались команды:
+
+\begin{code}
+kubectl get pvc
+kubectl delete pod -l app=postgres
+kubectl wait --for=condition=Ready pod -l app=postgres --timeout=120s
+kubectl get pods
+\end{code}
+
+\reportscreenshot{images/step-05-postgres-persistence.png}{Заметка создана, под PostgreSQL пересоздан, данные доступны после перезапуска}{fig:persistence}
+
+\section{Настройка readiness и liveness}
+
+В Deployment приложения я добавил две HTTP-пробы. Обе обращаются к эндпоинту \texttt{/health} на порту \texttt{8018}.
+
+ReadinessProbe запускается с задержкой 5 секунд и проверяется каждые 10 секунд. Она показывает, готов ли под принимать запросы. Если проверка не проходит, Kubernetes временно исключает под из списка доступных адресов Service.
+
+LivenessProbe запускается с задержкой 15 секунд и проверяется каждые 20 секунд. Она нужна, чтобы обнаружить зависшее приложение. Если проверка долго не проходит, Kubernetes перезапускает контейнер.
+
+Я проверил настройки командой \texttt{kubectl describe pod}. В выводе видны обе пробы, а в Conditions указано \texttt{Ready: True}. Это подтверждает, что под успешно прошёл проверку готовности.
+
+\reportscreenshot{images/step-06-probes.png}{ReadinessProbe и LivenessProbe в описании пода; состояние Ready — True}{fig:probes}
+\reportelement{Заключение}
+
+В ходе лабораторной работы я развернул Personal Assistant в локальном кластере Kubernetes. Для приложения, PostgreSQL и Redis созданы отдельные Deployment и Service. Настройки приложения вынесены в ConfigMap и Secret, а данные PostgreSQL хранятся в PersistentVolumeClaim.
+
+Проверки показали, что все три пода находятся в состоянии Running, API возвращает статус \texttt{healthy}, а приложение подключается к PostgreSQL и Redis. Повторный запрос погоды использует Redis-кэш. После пересоздания пода PostgreSQL ранее добавленная заметка осталась доступной. ReadinessProbe и LivenessProbe настроены, состояние пода — \texttt{Ready: True}.
+
+Таким образом, приложение успешно перенесено из Docker Compose в Kubernetes, а цель лабораторной работы достигнута.
+
+\reportelement{Список использованных источников}
+
+\begin{enumerate}
+  \item Учебный репозиторий курса «Контейнеризация и оркестрация приложений». Лабораторная работа №5 «Знакомство с Kubernetes».
+  URL: \url{https://github.com/itmo-faculty-applied-informatics/course-cont-orch-app/blob/main/labs/05-kubernetes.md}
+  (дата обращения: 02.12.2026).
+  \item Kubernetes Documentation. Deployments.
+  URL: \url{https://kubernetes.io/docs/concepts/workloads/controllers/deployment/}
+  (дата обращения: 02.12.2026).
+  \item Kubernetes Documentation. Services.
+  URL: \url{https://kubernetes.io/docs/concepts/services-networking/service/}
+  (дата обращения: 02.12.2026).
+  \item Kubernetes Documentation. ConfigMaps and Secrets.
+  URL: \url{https://kubernetes.io/docs/concepts/configuration/}
+  (дата обращения: 02.12.2026).
+  \item Kubernetes Documentation. Persistent Volumes.
+  URL: \url{https://kubernetes.io/docs/concepts/storage/persistent-volumes/}
+  (дата обращения: 02.12.2026).
+  \item Kubernetes Documentation. Liveness, Readiness and Startup Probes.
+  URL: \url{https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/}
+  (дата обращения: 02.12.2026).
+  \item Minikube Documentation. Start Minikube.
+  URL: \url{https://minikube.sigs.k8s.io/docs/start/}
+  (дата обращения: 02.12.2026).
+\end{enumerate}
+
+\appendix
+\chapter{Манифесты Kubernetes}
+
+В приложении приведены манифесты, использованные для развёртывания. Настоящий файл \texttt{app-secret.yaml} с паролями и ключом в отчёт и репозиторий не включён. Вместо него приведён безопасный пример с заменителями.
+
+\section{ConfigMap приложения}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/app-configmap.yaml}
+
+\section{Deployment приложения}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/app-deployment.yaml}
+
+\section{Пример Secret}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/app-secret.example.yaml}
+
+\section{Service приложения}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/app-service.yaml}
+
+\section{Deployment PostgreSQL}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/postgres-deployment.yaml}
+
+\section{PersistentVolumeClaim PostgreSQL}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/postgres-pvc.yaml}
+
+\section{Service PostgreSQL}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/postgres-service.yaml}
+
+\section{Deployment Redis}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/redis-deployment.yaml}
+
+\section{Service Redis}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true,frame=single,numbers=left,numbersep=4pt,xleftmargin=1cm,tabsize=2]{../../assist-py/k8s/redis-service.yaml}

@@ -1,0 +1,72 @@
+% !TeX program = pdflatex
+\documentclass[14pt,a4paper,oneside]{extreport}
+\usepackage{gost}
+
+\newcommand{\LabNumber}{5}
+\newcommand{\LabTitle}{Введение в Kubernetes: развёртывание приложения с PostgreSQL и Redis}
+\newcommand{\CourseName}{Контейнеризация и оркестрация приложений}
+\newcommand{\StudentName}{Аннин Макар Дмитриевич}
+\newcommand{\StudentShortName}{Аннин М.\,Д.}
+\newcommand{\StudentISU}{465018}
+\newcommand{\StudentGroup}{К3320}
+\newcommand{\FacultyName}{Прикладной информатики}
+\newcommand{\DegreeProgramme}{11.03.02 Инфокоммуникационные технологии и системы связи}
+\newcommand{\EducationProgramme}{Программирование в инфокоммуникационных системах}
+\newcommand{\TeacherName}{Аминов Н.\,С.}
+\newcommand{\ReportCity}{Санкт-Петербург}
+\newcommand{\ReportYear}{2026}
+\newcommand{\RepositoryURL}{https://github.com/VAPPROSS2/course-cont-orch-app/tree/lab-5}
+
+\hypersetup{
+  pdftitle={Лабораторная работа №5 — Аннин Макар Дмитриевич},
+  pdfauthor={Аннин Макар Дмитриевич},
+  pdfsubject={Контейнеризация и оркестрация приложений}
+}
+
+\begin{document}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{center}
+    \fontsize{11pt}{14pt}\selectfont
+    \textbf{Министерство науки и высшего образования Российской Федерации}\\[0.8\baselineskip]
+    {\fontsize{10pt}{14pt}\selectfont ФЕДЕРАЛЬНОЕ ГОСУДАРСТВЕННОЕ АВТОНОМНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ}\\
+    ВЫСШЕГО ОБРАЗОВАНИЯ\\[0.45\baselineskip]
+    \textbf{НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ УНИВЕРСИТЕТ ИТМО}\\[0.35\baselineskip]
+    \textbf{ITMO University}
+  \end{center}
+
+  \vspace{0.8\baselineskip}
+  \noindent\textbf{ЛАБОРАТОРНАЯ \LabNumber}
+
+  \vspace{0.6\baselineskip}
+  \begingroup
+  \fontsize{11.5pt}{15pt}\selectfont
+  \setlength{\parindent}{0pt}
+  \textbf{По дисциплине} \CourseName\par\medskip
+  \textbf{Тема работы} \textit{\LabTitle}\par\medskip
+  \textbf{Обучающийся} \StudentName\par\medskip
+  \textbf{Факультет}\hspace{1.2cm} \FacultyName\par\medskip
+  \textbf{Группа} \StudentGroup\par\medskip
+  \parbox[t]{\textwidth}{\textbf{Направление подготовки} {\fontsize{10.5pt}{14pt}\selectfont \DegreeProgramme}}\par\medskip
+  \parbox[t]{\textwidth}{\textbf{Образовательная программа} \EducationProgramme}\par
+  \endgroup
+
+  \vfill
+  \begin{tabular}{@{}p{36mm}>{\centering\arraybackslash}p{28mm}>{\centering\arraybackslash}p{18mm}>{\centering\arraybackslash}p{55mm}@{}}
+    \textbf{Обучающийся} & \rule{25mm}{0.4pt} & \rule{15mm}{0.4pt} & \underline{\StudentShortName}\\
+    & {\fontsize{12pt}{14pt}\selectfont (дата)} & {\fontsize{12pt}{14pt}\selectfont (подпись)} & {\fontsize{12pt}{14pt}\selectfont (Ф.И.О.)}\\[0.7\baselineskip]
+    \textbf{Руководитель} & \rule{25mm}{0.4pt} & \rule{15mm}{0.4pt} & \underline{\TeacherName}\\
+    & {\fontsize{12pt}{14pt}\selectfont (дата)} & {\fontsize{12pt}{14pt}\selectfont (подпись)} & {\fontsize{12pt}{14pt}\selectfont (Ф.И.О.)}
+  \end{tabular}
+
+  \vfill
+  \begin{center}
+    \fontsize{12pt}{16pt}\selectfont
+    \ReportCity\ \ReportYear
+  \end{center}
+\end{titlepage}
+
+\setcounter{page}{2}
+\tableofcontents
+\input{Paper}
+\end{document}
