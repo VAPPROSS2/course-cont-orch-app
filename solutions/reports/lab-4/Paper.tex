@@ -1,0 +1,210 @@
+[Reading 206 lines from start (total: 206 lines, 0 remaining)]
+
+\reportelement{Введение}
+
+Цель лабораторной работы — собрать приложение, PostgreSQL и Redis в один стек с помощью Docker Compose, проверить работу сервисов, кэширование данных и масштабирование приложения.
+
+В качестве приложения использовался Personal Assistant на FastAPI. В предыдущей работе я подключил его к PostgreSQL и создал отдельную Docker-сеть. В этой работе я добавил Redis для кэширования погоды и описал все три сервиса в Docker Compose.
+
+\begin{table}[H]
+  \caption{Параметры лабораторной работы}\label{tab:parameters}
+  \centering
+  \begin{tabularx}{\textwidth}{|p{0.48\textwidth}|X|}
+    \hline
+    Параметр & Значение\\ \hline
+    ФИО & Аннин Макар Дмитриевич\\ \hline
+    Номер ИСУ & 465018\\ \hline
+    Персональный префикс & \texttt{annin}\\ \hline
+    Последние цифры ИСУ & \texttt{18}\\ \hline
+    Порт приложения & \texttt{8018}\\ \hline
+    Порт PostgreSQL на хосте & \texttt{5448}\\ \hline
+    Порт Redis на хосте & \texttt{6388}\\ \hline
+    База данных & \texttt{annin18}\\ \hline
+    Пользователь PostgreSQL & \texttt{user\_18}\\ \hline
+    Docker volume & \texttt{annin-pgdata}\\ \hline
+    Docker network & \texttt{annin-backend}\\ \hline
+    Время жизни кэша & \texttt{120} секунд\\ \hline
+    Docker Compose & \texttt{v5.1.0}\\ \hline
+  \end{tabularx}
+\end{table}
+
+Пароли базы данных и секретный ключ приложения находятся в локальном файле \texttt{.env}. Он добавлен в \texttt{.gitignore}. В репозиторий отправлен только пример \texttt{.env.example} с заменителями вместо паролей.
+
+\chapter{Ход выполнения}
+
+\section{Этап 1. Подготовка Docker Compose}
+
+Я создал файл \texttt{docker-compose.yml}, в котором описал три сервиса:
+
+\begin{itemize}
+  \item \texttt{app} — FastAPI-приложение;
+  \item \texttt{db} — PostgreSQL 15 для хранения заметок;
+  \item \texttt{redis} — Redis 7 для кэширования погоды.
+\end{itemize}
+
+Для каждого сервиса заданы параметры запуска и проверка работоспособности. PostgreSQL проверяется командой \texttt{pg\_isready}, Redis — командой \texttt{redis-cli ping}. Приложение использует проверку \texttt{/health}, которая также проверяет подключение к базе и Redis.
+
+В \texttt{depends\_on} указано условие \texttt{service\_healthy}. Поэтому приложение запускается после того, как PostgreSQL и Redis прошли свои проверки.
+
+В файле \texttt{.env} указаны персональные параметры: владелец \texttt{annin}, порт приложения 8018, порт PostgreSQL 5448, порт Redis 6388, база \texttt{annin18}, пользователь \texttt{user\_18} и время кэширования 120 секунд.
+
+Для запуска стека использовалась команда:
+
+\begin{code}
+docker compose up -d --build
+\end{code}
+
+\section{Этап 2. Проверка сервисов}
+
+После запуска я проверил список сервисов командой \texttt{docker compose ps}. Все три контейнера запущены. Главная страница приложения вернула ответ с персональным префиксом \texttt{annin}, а запрос \texttt{/health} показал, что приложение, PostgreSQL и Redis доступны.
+
+\reportscreenshot{images/step-01-compose-stack.png}{Проверка Docker Compose, главной страницы приложения и состояния сервисов}{fig:compose}
+
+\section{Этап 3. Проверка запуска и кэширования}
+
+\subsection{Порядок запуска сервисов}
+
+Для проверки порядка запуска я просмотрел логи PostgreSQL, Redis и приложения командой \texttt{docker compose logs}. В логах PostgreSQL видно, что база готова принимать подключения. Redis также сообщает о готовности принимать команды. После этого запускается Uvicorn приложения.
+
+\reportscreenshot{images/step-02-startup-logs.png}{Логи PostgreSQL, Redis и FastAPI после запуска стека}{fig:logs}
+
+\subsection{Проверка Redis-кэша}
+
+Я отправил запрос к эндпоинту \texttt{/weather/Moscow}. При первом обращении приложение получило данные от Open-Meteo. В ответе поле \texttt{source} имело значение \texttt{api}.
+
+Затем я повторил такой же запрос. На этот раз поле \texttt{source} имело значение \texttt{cache}, то есть данные были взяты из Redis. Время жизни записи установлено в 120 секунд.
+
+Дополнительно я проверил статистику через \texttt{/cache/stats}. В ней указаны владелец \texttt{annin}, время жизни кэша, количество сохранённых городов и список ключей. Команда \texttt{redis-cli KEYS weather:*} показала ключ \texttt{weather:annin:moscow}.
+
+\reportscreenshot{images/step-03-redis-cache.png}{Первый запрос погоды из API, повторный запрос из Redis и статистика кэша}{fig:cache}
+
+\subsection{Проверка Docker-сети}
+
+Я проверил сеть \texttt{annin-backend} командой \texttt{docker network inspect}. В сети находятся все три контейнера: \texttt{annin-assistant}, \texttt{annin-postgres} и \texttt{annin-redis}. У каждого контейнера есть собственный внутренний IP-адрес.
+
+\reportscreenshot{images/step-04-network-inspect.png}{Результат docker network inspect с тремя подключёнными сервисами}{fig:network}
+
+\section{Этап 4. Масштабирование приложения}
+
+Для масштабирования я создал отдельный файл \texttt{docker-compose.scale.yml}. В нём оставил PostgreSQL и Redis общими для всех экземпляров приложения. У сервиса \texttt{app} убрал фиксированное имя контейнера и указал публикацию порта без фиксированного порта хоста.
+
+Перед запуском масштабированной конфигурации я остановил основной стек, затем выполнил:
+
+\begin{code}
+docker compose -f docker-compose.scale.yml up -d \
+  --build --scale app=3
+\end{code}
+
+Docker Compose создал три экземпляра приложения: \texttt{assist-py-app-1}, \texttt{assist-py-app-2} и \texttt{assist-py-app-3}. Для каждого экземпляра Docker назначил отдельный порт хоста: 32768, 32769 и 32770. PostgreSQL и Redis остались общими и сохранили статус \texttt{healthy}.
+
+\reportscreenshot{images/step-05-scale-three-apps.png}{Три экземпляра приложения с разными портами хоста}{fig:scale}
+
+\subsection{Проверка всех экземпляров и общего кэша}
+
+Я проверил эндпоинт \texttt{/health} на каждом из трёх портов. Все экземпляры вернули статус \texttt{healthy}, а проверки PostgreSQL и Redis — значение \texttt{true}.
+
+Затем первый экземпляр получил погоду для Москвы из API. Второй экземпляр запросил тот же город и получил ответ из Redis-кэша. Третий экземпляр показал статистику кэша: в ней была одна сохранённая запись для города \texttt{moscow}.
+
+Таким образом, все три экземпляра приложения используют один Redis и общий кэш, а не хранят отдельные копии данных.
+
+\reportscreenshot{images/step-06-health-and-shared-cache.png}{Проверка здоровья трёх экземпляров и общего Redis-кэша}{fig:shared-cache}
+
+\section{Этап 5. Возврат к основной конфигурации}
+
+После проверки масштабирования я остановил временную конфигурацию и снова запустил основной файл \texttt{docker-compose.yml}. В итоговом состоянии работают три сервиса: приложение, PostgreSQL и Redis. Все контейнеры имеют статус \texttt{healthy}.
+
+Я также проверил постоянный том \texttt{annin-pgdata}, сеть \texttt{annin-backend}, ключ погоды в Redis и статистику кэша.
+
+\reportscreenshot{images/step-07-final-artifact.png}{Итоговое состояние основного Compose-стека, тома, сети и Redis-кэша}{fig:artifact}
+
+\reportelement{Заключение}
+
+В ходе лабораторной работы я объединил приложение, PostgreSQL и Redis в Docker Compose. Для сервисов настроены проверки работоспособности и порядок запуска. Приложение получает погоду из Open-Meteo и сохраняет результат в Redis на 120 секунд.
+
+Я проверил, что повторный запрос использует кэш, а три экземпляра приложения могут одновременно работать с одной базой данных и одним Redis. После проверки масштабирования я вернулся к основной конфигурации из трёх сервисов.
+
+Все проверки завершились успешно. Цель лабораторной работы достигнута.
+
+\reportelement{Список использованных источников}
+
+\begin{enumerate}
+  \item Учебный репозиторий курса «Контейнеризация и оркестрация приложений». Лабораторная работа №4.
+  URL: \url{https://github.com/itmo-faculty-applied-informatics/course-cont-orch-app/blob/main/labs/04-compose.md}
+  (дата обращения: 02.12.2026).
+  \item Docker Documentation. Compose services.
+  URL: \url{https://docs.docker.com/reference/compose-file/services/}
+  (дата обращения: 02.12.2026).
+  \item Docker Documentation. Compose startup order.
+  URL: \url{https://docs.docker.com/compose/how-tos/startup-order/}
+  (дата обращения: 02.12.2026).
+  \item Redis Documentation.
+  URL: \url{https://redis.io/docs/latest/}
+  (дата обращения: 02.12.2026).
+  \item Open-Meteo. Weather API documentation.
+  URL: \url{https://open-meteo.com/en/docs}
+  (дата обращения: 02.12.2026).
+\end{enumerate}
+
+\appendix
+\chapter{Пример файла .env.example}
+
+\begin{code}
+APP_OWNER=annin
+APP_SECRET=CHANGE_ME
+APP_PORT=8018
+POSTGRES_USER=user_18
+POSTGRES_PASSWORD=CHANGE_ME
+POSTGRES_DB=annin18
+PG_PORT=5448
+REDIS_PORT=6388
+CACHE_TTL=120
+\end{code}
+
+\chapter{Основные настройки docker-compose.yml}
+
+\begin{code}
+services:
+  db:
+    image: postgres:15
+    container_name: annin-postgres
+    volumes:
+      - annin-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user_18 -d annin18"]
+
+  redis:
+    image: redis:7-alpine
+    container_name: annin-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+
+  app:
+    build: .
+    container_name: annin-assistant
+    environment:
+      PORT: 8018
+      REDIS_URL: redis://redis:6379/0
+      CACHE_TTL: 120
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+\end{code}
+
+\chapter{Масштабирование}
+
+\begin{code}
+docker compose down
+
+docker compose -f docker-compose.scale.yml \
+  up -d --build --scale app=3
+
+docker compose -f docker-compose.scale.yml ps
+
+docker compose -f docker-compose.scale.yml down
+
+docker compose up -d
+\end{code}
+
+[executed on device: HOME-PC (e6e0ac5b-fa1d-4b2a-ae2e-d82fd4bf130e)]
