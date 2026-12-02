@@ -1,0 +1,193 @@
+[Reading 189 lines from start (total: 189 lines, 0 remaining)]
+
+\reportelement{Введение}
+
+Цель лабораторной работы — научиться хранить данные приложения в PostgreSQL, подключать постоянный том Docker, использовать bind mount для конфигурации и настраивать отдельную Docker-сеть для взаимодействия контейнеров.
+
+В качестве основы использовано приложение Personal Assistant на FastAPI из предыдущей лабораторной работы. В этой работе я добавил сохранение заметок в PostgreSQL и проверил, что данные остаются на месте после пересоздания контейнера приложения.
+
+\begin{table}[H]
+  \caption{Параметры лабораторной работы}\label{tab:parameters}
+  \centering
+  \begin{tabularx}{\textwidth}{|p{0.48\textwidth}|X|}
+    \hline
+    Параметр & Значение\\ \hline
+    ФИО & Аннин Макар Дмитриевич\\ \hline
+    Номер ИСУ & 465018\\ \hline
+    Персональный префикс & \texttt{annin}\\ \hline
+    Последние цифры ИСУ & \texttt{18}\\ \hline
+    Порт приложения & \texttt{8018}\\ \hline
+    Порт PostgreSQL на хосте & \texttt{5448}\\ \hline
+    База данных & \texttt{annin18}\\ \hline
+    Пользователь PostgreSQL & \texttt{user\_18}\\ \hline
+    Docker volume & \texttt{annin-pgdata}\\ \hline
+    Docker network & \texttt{annin-backend}\\ \hline
+    Операционная система & Debian GNU/Linux 13 (WSL2)\\ \hline
+    Docker Engine & 28.5.2\\ \hline
+  \end{tabularx}
+\end{table}
+
+Пароли и ключ приложения хранятся в локальном файле \texttt{.env}. Этот файл добавлен в \texttt{.gitignore} и не отправляется в репозиторий.
+
+\chapter{Ход выполнения}
+
+\section{Этап 1. Подготовка приложения и PostgreSQL}
+
+Сначала я обновил приложение. Теперь при наличии переменной \texttt{DATABASE\_URL} заметки записываются в PostgreSQL. Если база не подключена, приложение сохраняет заметки в памяти — это оставляет возможность запускать предыдущую версию задания без базы данных.
+
+Для проверки состояния базы добавлен эндпоинт \texttt{/health}. Он выполняет запрос \texttt{SELECT 1} и возвращает состояние подключения. В Dockerfile также добавлена проверка здоровья контейнера через этот эндпоинт.
+
+Образ собран командой:
+
+\begin{code}
+docker build -t annin-assistant:v3 .
+\end{code}
+
+Затем я создал постоянный том и запустил PostgreSQL. Том \texttt{annin-pgdata} подключён к каталогу данных PostgreSQL:
+
+\begin{code}
+docker volume create annin-pgdata
+docker run -d --name annin-postgres \
+  -e POSTGRES_USER=user_18 \
+  -e POSTGRES_DB=annin18 \
+  -v annin-pgdata:/var/lib/postgresql/data \
+  -p 5448:5432 postgres:15
+\end{code}
+
+Пароль базы передавался контейнеру через локальный файл окружения, поэтому он не попал в историю Git и в исходники отчёта.
+
+После запуска приложения я проверил главную страницу, состояние базы, создание заметки и получение списка заметок. Запись появилась в ответе GET-запроса, а статус базы был \texttt{true}.
+
+\reportscreenshot{images/step-01-api-and-notes.png}{Проверка API, состояния PostgreSQL и сохранения заметки}{fig:api-notes}
+
+\section{Этап 2. Проверка сохранения данных}
+
+Чтобы проверить постоянное хранение, я остановил и удалил контейнер приложения, а затем создал его заново с тем же подключением к PostgreSQL. Сам контейнер базы и том с данными при этом не удалялись.
+
+После повторного запуска запрос \texttt{GET /notes} вернул заметки, созданные до пересоздания приложения. Это показывает, что данные хранятся не внутри контейнера приложения, а в PostgreSQL, файлы которого находятся в Docker volume.
+
+\reportscreenshot{images/step-02-persistence.png}{Заметки доступны после пересоздания контейнера приложения}{fig:persistence}
+
+\section{Этап 3. Подключение конфигурации через bind mount}
+
+Я создал файл \texttt{config/app.conf} с настройками приложения. Каталог с ним подключил к контейнеру по пути \texttt{/app/config} в режиме только для чтения:
+
+\begin{code}
+-v "$(pwd)/config:/app/config:ro"
+\end{code}
+
+Сначала я прочитал файл изнутри контейнера командой \texttt{docker exec}. Затем изменил на хосте параметр \texttt{maintenance\_mode} с \texttt{false} на \texttt{true}, перезапустил контейнер и снова прочитал файл.
+
+Новое значение стало видно внутри контейнера. Это подтверждает, что bind mount использует файл с хоста, а не отдельную копию внутри образа. Параметр \texttt{:ro} запрещает изменять этот файл из контейнера.
+
+\reportscreenshot{images/step-03-bind-mount.png}{Чтение файла конфигурации и проверка изменения после перезапуска}{fig:bindmount}
+
+\section{Этап 4. Создание пользовательской Docker-сети}
+
+Для связи приложения и базы данных я создал отдельную bridge-сеть:
+
+\begin{code}
+docker network create annin-backend
+\end{code}
+
+После этого контейнеры PostgreSQL и приложения были подключены к сети \texttt{annin-backend}. В строке подключения приложения вместо адреса хоста используется имя контейнера \texttt{annin-postgres} и внутренний порт PostgreSQL \texttt{5432}.
+
+Я проверил разрешение имени контейнера с помощью временного контейнера Alpine. Вне пользовательской сети имя \texttt{annin-postgres} не разрешалось. После подключения Alpine к \texttt{annin-backend} команда ping успешно получила два ответа от контейнера базы данных. Так я проверил, что контейнеры видят друг друга через внутреннюю сеть Docker.
+
+\reportscreenshot{images/step-04-network-isolation.png}{Проверка DNS и связи с PostgreSQL вне пользовательской сети и внутри неё}{fig:network}
+
+\section{Этап 5. Итоговое состояние}
+
+В конце я проверил список работающих контейнеров, опубликованный порт приложения, постоянный том, пользовательскую сеть и состояние эндпоинта \texttt{/health}.
+
+В результате работают два контейнера: \texttt{annin-assistant} и \texttt{annin-postgres}. Приложение имеет статус \texttt{healthy}, использует базу данных, том \texttt{annin-pgdata} сохраняет данные, а контейнеры подключены к сети \texttt{annin-backend}.
+
+\reportscreenshot{images/step-05-final-artifact.png}{Итоговое состояние контейнеров, порта, тома, сети и приложения}{fig:artifact}
+
+\reportelement{Заключение}
+
+В ходе лабораторной работы я подключил приложение к PostgreSQL и проверил сохранение заметок после пересоздания контейнера. Для данных базы был создан постоянный Docker volume. Конфигурационный файл подключён через bind mount в режиме только для чтения. Для связи приложения и базы создана отдельная bridge-сеть.
+
+Все основные проверки завершились успешно: заметки сохранились, конфигурация обновилась после изменения файла на хосте, а имя контейнера PostgreSQL разрешалось внутри пользовательской сети. Цель лабораторной работы достигнута.
+
+\reportelement{Список использованных источников}
+
+\begin{enumerate}
+  \item Учебный репозиторий курса «Контейнеризация и оркестрация приложений». Лабораторная работа №3.
+  URL: \url{https://github.com/itmo-faculty-applied-informatics/course-cont-orch-app/blob/main/labs/03-persistence.md}
+  (дата обращения: 02.12.2026).
+  \item Docker Documentation. Volumes.
+  URL: \url{https://docs.docker.com/engine/storage/volumes/}
+  (дата обращения: 02.12.2026).
+  \item Docker Documentation. Bind mounts.
+  URL: \url{https://docs.docker.com/engine/storage/bind-mounts/}
+  (дата обращения: 02.12.2026).
+  \item Docker Documentation. Networking.
+  URL: \url{https://docs.docker.com/engine/network/}
+  (дата обращения: 02.12.2026).
+\end{enumerate}
+
+\appendix
+\chapter{Dockerfile}
+
+\begin{code}
+FROM python:3.11-slim
+
+LABEL maintainer="annin@lab.local"
+LABEL version="3.0"
+
+WORKDIR /app
+ENV PORT=5448
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY app/ ./app/
+EXPOSE ${PORT}
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -fsS http://localhost:${PORT}/health || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+\end{code}
+
+\chapter{Файл .dockerignore}
+
+\begin{code}
+__pycache__/
+*.pyc
+*.pyo
+.git
+.gitignore
+.venv/
+venv/
+.env
+*.log
+Dockerfile*
+README.md
+\end{code}
+
+\chapter{Файл config/app.conf}
+
+\begin{code}
+# Personal assistant configuration
+max_notes_per_user=100
+enable_weather_api=true
+maintenance_mode=true
+owner=annin
+\end{code}
+
+\chapter{Зависимости приложения}
+
+\begin{code}
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+httpx==0.27.2
+psycopg2-binary==2.9.10
+redis==5.2.1
+\end{code}
+
+[executed on device: HOME-PC (e6e0ac5b-fa1d-4b2a-ae2e-d82fd4bf130e)]

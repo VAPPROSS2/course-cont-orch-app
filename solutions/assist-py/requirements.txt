@@ -1,3 +1,9 @@
+[Reading 5 lines from start (total: 5 lines, 0 remaining)]
+
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 httpx==0.27.2
+psycopg2-binary==2.9.10
+redis==5.2.1
+
+[executed on device: HOME-PC (e6e0ac5b-fa1d-4b2a-ae2e-d82fd4bf130e)]
