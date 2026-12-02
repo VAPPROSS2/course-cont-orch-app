@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 venv/
 *.log
+k8s/app-secret.yaml

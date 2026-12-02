@@ -1,5 +1,3 @@
-[Reading 250 lines from start (total: 250 lines, 0 remaining)]
-
 from datetime import datetime, timezone
 import json
 import os
@@ -250,5 +248,3 @@ async def list_notes():
     finally:
         if connection:
             connection.close()
-
-[executed on device: HOME-PC (e6e0ac5b-fa1d-4b2a-ae2e-d82fd4bf130e)]

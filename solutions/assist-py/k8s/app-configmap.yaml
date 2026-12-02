@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_OWNER: "annin"
+  PORT: "8018"
+  REDIS_URL: "redis://redis:6379/0"
+  CACHE_TTL: "120"
+  POSTGRES_USER: "user_18"
+  POSTGRES_DB: "annin18"
