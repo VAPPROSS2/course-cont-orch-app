@@ -52,3 +52,25 @@ minikube stop
 ~~~
 
 Остановка Minikube не удаляет PVC. Не удаляйте postgres-pvc, если хотите сохранить данные базы.
+
+
+## ЛР6: двухузловой k3s-кластер
+
+Манифесты применяются на master из каталога solutions/assist-py/. Перед применением должны существовать Secret app-secret и узлы с метками role=db и role=app.
+
+- annin-app — четыре реплики приложения; selector app: annin-app.
+- topologySpreadConstraints распределяет реплики по hostname двух узлов.
+- annin-app Service — NodePort 30018, порт приложения 8018.
+- postgres закреплён на master через nodeSelector: role: db.
+- postgres-pvc использует local-path, поэтому база хранится на диске master.
+- redis остаётся внутренним сервисом кластера.
+
+~~~bash
+kubectl label node annin-master role=db --overwrite
+kubectl label node annin-worker role=app --overwrite
+kubectl apply -f k8s/
+kubectl get pods -o wide
+kubectl get svc
+~~~
+
+Образ приложения должен ссылаться на опубликованный в GHCR тег sha-<short-sha>. Не используйте latest в Deployment. Реальный app-secret.yaml не добавляйте в Git.

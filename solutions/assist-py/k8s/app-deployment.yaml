@@ -1,20 +1,35 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: app
+  name: annin-app
+  labels:
+    app: annin-app
 spec:
-  replicas: 1
+  replicas: 4
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
-      app: app
+      app: annin-app
   template:
     metadata:
       labels:
-        app: app
+        app: annin-app
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: annin-app
       containers:
         - name: app
-          image: annin-assistant:lab5
+          image: ghcr.io/vappross2/course-cont-orch-app:sha-REPLACE_WITH_CI_SHA
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
