@@ -29,7 +29,7 @@ spec:
               app: annin-app
       containers:
         - name: app
-          image: ghcr.io/vappross2/course-cont-orch-app:sha-REPLACE_WITH_CI_SHA
+          image: ghcr.io/vappross2/course-cont-orch-app:sha-024a0bf
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
