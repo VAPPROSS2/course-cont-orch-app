@@ -1,0 +1,34 @@
+name: build-lab3-report
+
+on:
+  push:
+    branches:
+      - lab-3
+    paths:
+      - "solutions/reports/lab-3/**"
+      - ".github/workflows/build-lab3-report.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile PDF report
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: solutions/reports/lab-3
+
+      - name: Replace report PDF
+        run: |
+          mv solutions/reports/lab-3/main.pdf solutions/reports/lab-3/ЛР3_Аннин_МД_465018.pdf
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add solutions/reports/lab-3/ЛР3_Аннин_МД_465018.pdf
+          git commit -m "lab3: rebuild PDF report" || echo "PDF has no changes"
+          git push
