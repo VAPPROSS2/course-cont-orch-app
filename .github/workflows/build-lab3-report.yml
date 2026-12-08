@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-lab3-report-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-report:
     runs-on: ubuntu-latest
