@@ -1,5 +1,3 @@
-[Reading 33 lines from start (total: 33 lines, 0 remaining)]
-
 # Лабораторная работа №3
 
 **Тема:** PostgreSQL, volumes, bind mounts и Docker networks  
@@ -34,5 +32,3 @@
 - Проверка /health возвращает статус healthy.
 
 Локальный файл .env с параметрами подключения в репозиторий не добавлялся.
-
-[executed on device: HOME-PC (e6e0ac5b-fa1d-4b2a-ae2e-d82fd4bf130e)]
