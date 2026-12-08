@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+
+# Этап 1. Устанавливаем зависимости в отдельное виртуальное окружение.
+# Этот этап не попадёт в итоговый образ.
+FROM python:3.11-slim AS builder
+
+ENV VIRTUAL_ENV=/opt/venv
+RUN python -m venv "$VIRTUAL_ENV"
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Этап 2. Создаём минимальное окружение для запуска приложения.
+FROM python:3.11-slim AS runtime
+
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=5448
+
+WORKDIR /app
+
+# Переносим только готовые Python-зависимости из builder.
+COPY --from=builder /opt/venv /opt/venv
+COPY app/ ./app/
+
+EXPOSE 5448
+
+# Используем стандартную библиотеку Python, поэтому curl в образе не нужен.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PORT', '5448'), timeout=3)" || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port \${PORT}"]
