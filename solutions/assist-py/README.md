@@ -31,25 +31,25 @@ docker run -d \
 
 ## Многоэтапная сборка Docker-образа
 
-Файл \`Dockerfile.multistage\` содержит два этапа:
+Файл `Dockerfile.multistage` содержит два этапа:
 
-1. \`builder\` — создаёт виртуальное окружение и устанавливает зависимости.
-2. \`runtime\` — получает готовое окружение через \`COPY --from=builder\` и копирует исходный код приложения.
+1. `builder` — создаёт виртуальное окружение и устанавливает зависимости.
+2. `runtime` — получает готовое окружение через `COPY --from=builder` и копирует исходный код приложения.
 
 В финальный образ не переносятся временные файлы и инструменты, которые использовались только при подготовке зависимостей.
 
 Сборка и проверка:
 
-\`\`\`bash
+```bash
 docker build -f Dockerfile.multistage -t annin-assistant:v3-multistage .
 docker image ls annin-assistant
 docker image inspect annin-assistant:v3-multistage --format='{{.Size}}'
 docker run -d --name annin-assistant-multistage -p 8018:5448 annin-assistant:v3-multistage
 curl http://localhost:8018/health
 docker rm -f annin-assistant-multistage
-\`\`\`
+```
 
-Для сравнения соберите обычный образ командой \`docker build -t annin-assistant:v3 .\` и сравните размеры через \`docker image ls annin-assistant\`. Размеры нужно записывать по фактическому выводу Docker, а не оценивать заранее.
+Для сравнения соберите обычный образ командой `docker build -t annin-assistant:v3 .` и сравните размеры через `docker image ls annin-assistant`. Размеры нужно записывать по фактическому выводу Docker, а не оценивать заранее.
 
 ## Переменные окружения
 
