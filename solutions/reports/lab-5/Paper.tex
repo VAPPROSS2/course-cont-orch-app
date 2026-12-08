@@ -190,6 +190,17 @@ LivenessProbe запускается с задержкой 15 секунд и п
 В этой работе Minikube запускает локальный одноузловой кластер на том же компьютере. Для ЛР5 не требуется вторая физическая машина: несколько отдельных Pod и сервисов работают на одном узле. Двухузловая схема относится к следующей лабораторной работе.
 
 
+
+\section{Дополнительная автоматическая проверка Minikube}
+
+Помимо скриншотов из локального окружения, я проверил манифесты в отдельном одноузловом кластере Minikube через GitHub Actions. Workflow собрал образ приложения, загрузил его в Minikube, создал временный Secret и применил Kubernetes-манифесты.
+
+После развёртывания все три компонента стали доступны: приложение, PostgreSQL и Redis. PVC получил статус \texttt{Bound} и объём \texttt{1 GiB}. Эндпоинт \texttt{/health} вернул \texttt{healthy}, при этом подключения к PostgreSQL и Redis имели значение \texttt{true}.
+
+Дополнительно я создал заметку через API, удалил Pod PostgreSQL и дождался создания нового Pod контроллером Deployment. После пересоздания базы заметка осталась доступной. Команда \texttt{kubectl describe pod} также показала настроенные ReadinessProbe и LivenessProbe.
+
+Результат автоматической проверки: \url{https://github.com/VAPPROSS2/course-cont-orch-app/actions/runs/48113499891}.
+
 \reportelement{Заключение}
 
 В ходе лабораторной работы я развернул Personal Assistant в локальном кластере Kubernetes. Для приложения, PostgreSQL и Redis созданы отдельные Deployment и Service. Настройки приложения вынесены в ConfigMap и Secret, а данные PostgreSQL хранятся в PersistentVolumeClaim.
