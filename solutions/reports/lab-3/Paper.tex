@@ -104,6 +104,31 @@ docker network create annin-backend
 
 \reportscreenshot{images/step-05-final-artifact.png}{Итоговое состояние контейнеров, порта, тома, сети и приложения}{fig:artifact}
 
+
+\section{Многоэтапная сборка Docker-образа}
+
+Дополнительно я подготовил отдельный файл \texttt{Dockerfile.multistage}. В нём сборка разделена на два этапа. Такой подход называется Multi-stage Build — многоэтапная сборка Docker-образа.
+
+На первом этапе с именем \texttt{builder} создаётся виртуальное окружение Python и устанавливаются зависимости из \texttt{requirements.txt}. На втором этапе \texttt{runtime} создаётся окружение для запуска приложения. Команда \texttt{COPY --from=builder} переносит в него только готовое виртуальное окружение. Временные файлы и содержимое первого этапа не становятся частью финального образа.
+
+Это удобно тем, что этап подготовки зависимостей отделён от этапа запуска. В итоговый образ не нужно переносить исходные файлы сборки и инструменты, которые нужны только на этапе подготовки. В нашем варианте проверка \texttt{/health} выполняется средствами стандартной библиотеки Python, поэтому устанавливать \texttt{curl} в финальный образ не требуется.
+
+Для сборки и проверки образа используются команды:
+
+\begin{code}
+docker build -f Dockerfile.multistage -t annin-assistant:v3-multistage .
+docker image ls annin-assistant
+docker image inspect annin-assistant:v3-multistage --format '{{.Size}}'
+docker run -d --name annin-assistant-multistage \
+  -p 8018:5448 annin-assistant:v3-multistage
+curl http://localhost:8018/health
+docker rm -f annin-assistant-multistage
+\end{code}
+
+Для сравнения нужно также собрать обычный образ из основного \texttt{Dockerfile} и посмотреть размер обоих образов командой \texttt{docker image ls}. Числовой результат сравнения следует брать из фактического вывода Docker после сборки, поскольку он зависит от версии базового образа и установленных зависимостей.
+
+Важно, что многоэтапная сборка не меняет работу самого приложения. Она меняет способ подготовки контейнерного образа и состав файлов, которые попадают в финальный этап.
+
 \reportelement{Заключение}
 
 В ходе лабораторной работы я подключил приложение к PostgreSQL и проверил сохранение заметок после пересоздания контейнера. Для данных базы был создан постоянный Docker volume. Конфигурационный файл подключён через bind mount в режиме только для чтения. Для связи приложения и базы создана отдельная bridge-сеть.
@@ -152,6 +177,41 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -fsS http://localhost:${PORT}/health || exit 1
 
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+\end{code}
+
+
+\chapter{Dockerfile.multistage}
+
+\begin{code}
+# syntax=docker/dockerfile:1
+FROM python:3.11-slim AS builder
+
+ENV VIRTUAL_ENV=/opt/venv
+RUN python -m venv "$VIRTUAL_ENV"
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+FROM python:3.11-slim AS runtime
+
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=5448
+
+WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+COPY app/ ./app/
+
+EXPOSE 5448
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PORT', '5448'), timeout=3)" || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port \${PORT}"]
 \end{code}
 
 \chapter{Файл .dockerignore}
