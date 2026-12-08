@@ -1,0 +1,35 @@
+name: build-lab5-report
+
+on:
+  push:
+    branches:
+      - lab-5
+    paths:
+      - "solutions/reports/lab-5/**"
+      - "solutions/assist-py/k8s/**"
+      - ".github/workflows/build-lab5-report.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile PDF report
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: solutions/reports/lab-5
+
+      - name: Replace report PDF
+        run: |
+          mv solutions/reports/lab-5/main.pdf solutions/reports/lab-5/ЛР5_Аннин_МД_465018.pdf
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add solutions/reports/lab-5/ЛР5_Аннин_МД_465018.pdf
+          git commit -m "lab5: rebuild PDF report" || echo "PDF has no changes"
+          git push
