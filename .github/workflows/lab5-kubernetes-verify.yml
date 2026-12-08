@@ -52,7 +52,7 @@ jobs:
             name: app-secret
           type: Opaque
           stringData:
-            APP_SECRET: "secret18annin"
+            APP_SECRET: "ci-only-secret-value"
             POSTGRES_PASSWORD: "ci-only-password-123"
             DATABASE_URL: "postgresql://user_18:ci-only-password-123@postgres:5432/annin18"
           YAML
@@ -98,7 +98,7 @@ jobs:
           curl -fsS http://127.0.0.1:8018/notes >/tmp/lab5-notes-before.json
           grep -q "Kubernetes persistence CI check" /tmp/lab5-notes-before.json
 
-          kubectl delete pod -l app=postgres --wait=false
+          kubectl delete pod -l app=postgres --wait=true --timeout=120s
           kubectl wait --for=condition=Ready pod -l app=postgres --timeout=240s
           sleep 5
 
