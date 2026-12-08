@@ -38,6 +38,19 @@
 
 В ЛР5 используется локальный одноузловой кластер Minikube. Вторая физическая машина для этой работы не нужна. Подробное сравнение и объяснение проб добавлены в `Paper.tex`.
 
+
+## Автоматическая проверка Kubernetes
+
+Одноузловой Minikube-кластер успешно прошёл дополнительную интеграционную проверку в GitHub Actions:
+
+- приложение, PostgreSQL и Redis перешли в Ready;
+- PVC PostgreSQL получил статус Bound и размер 1 GiB;
+- \`/health\` вернул healthy, подключения к PostgreSQL и Redis доступны;
+- заметка сохранилась после удаления и пересоздания Pod PostgreSQL;
+- в Pod приложения присутствуют ReadinessProbe и LivenessProbe.
+
+[Открыть успешный запуск Minikube-проверки](https://github.com/VAPPROSS2/course-cont-orch-app/actions/runs/48113499891)
+
 ## Результат
 
 - Приложение, PostgreSQL и Redis работают в Kubernetes.
