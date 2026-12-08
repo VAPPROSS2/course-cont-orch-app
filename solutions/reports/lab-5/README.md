@@ -45,7 +45,7 @@
 
 - приложение, PostgreSQL и Redis перешли в Ready;
 - PVC PostgreSQL получил статус Bound и размер 1 GiB;
-- \`/health\` вернул healthy, подключения к PostgreSQL и Redis доступны;
+- `/health` вернул healthy, подключения к PostgreSQL и Redis доступны;
 - заметка сохранилась после удаления и пересоздания Pod PostgreSQL;
 - в Pod приложения присутствуют ReadinessProbe и LivenessProbe.
 
