@@ -1,0 +1,48 @@
+name: lab3-multistage
+
+on:
+  push:
+    branches:
+      - lab-3
+    paths:
+      - "solutions/assist-py/**"
+      - ".github/workflows/lab3-multistage.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build multi-stage image
+        run: |
+          docker build \
+            -f solutions/assist-py/Dockerfile.multistage \
+            -t annin-assistant:lab3-multistage \
+            solutions/assist-py
+
+      - name: Start container and check health endpoint
+        run: |
+          docker run -d \
+            --name lab3-multistage-test \
+            -p 5448:5448 \
+            annin-assistant:lab3-multistage
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5448/health; then
+              docker rm -f lab3-multistage-test
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs lab3-multistage-test
+          docker rm -f lab3-multistage-test
+          exit 1
+
+      - name: Show final image size
+        run: docker image inspect annin-assistant:lab3-multistage --format '{{.Size}} bytes'
