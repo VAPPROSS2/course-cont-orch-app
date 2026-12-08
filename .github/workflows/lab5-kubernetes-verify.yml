@@ -1,0 +1,109 @@
+name: lab5-kubernetes-verify
+
+on:
+  push:
+    branches:
+      - lab-5
+    paths:
+      - "solutions/assist-py/**"
+      - "solutions/reports/lab-5/**"
+      - ".github/workflows/lab5-kubernetes-verify.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab5-kubernetes-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Minikube
+        run: |
+          curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+          sudo install minikube-linux-amd64 /usr/local/bin/minikube
+          minikube version
+          kubectl version --client
+
+      - name: Start single-node cluster
+        run: |
+          minikube start --driver=docker --cpus=2 --memory=4096
+          minikube status
+          kubectl get nodes -o wide
+
+      - name: Build and load application image
+        working-directory: solutions/assist-py
+        run: |
+          docker build -t annin-assistant:lab5 .
+          minikube image load annin-assistant:lab5
+
+      - name: Create temporary CI Secret
+        working-directory: solutions/assist-py
+        run: |
+          cat > k8s/app-secret.yaml <<'YAML'
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: app-secret
+          type: Opaque
+          stringData:
+            APP_SECRET: "secret18annin"
+            POSTGRES_PASSWORD: "ci-only-password-123"
+            DATABASE_URL: "postgresql://user_18:ci-only-password-123@postgres:5432/annin18"
+          YAML
+
+      - name: Deploy application, PostgreSQL and Redis
+        working-directory: solutions/assist-py
+        run: |
+          kubectl apply -f k8s/
+          kubectl wait --for=condition=Ready pod -l app=postgres --timeout=240s
+          kubectl wait --for=condition=Ready pod -l app=redis --timeout=240s
+          kubectl wait --for=condition=Ready pod -l app=app --timeout=240s
+          kubectl get pods -o wide
+          kubectl get services
+          kubectl get pvc
+
+      - name: Verify API, Redis cache and PostgreSQL persistence
+        run: |
+          kubectl port-forward service/app 8018:8018 >/tmp/lab5-port-forward.log 2>&1 &
+          PORT_FORWARD_PID=$!
+          trap 'kill "$PORT_FORWARD_PID" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8018/health >/tmp/lab5-health.json; then
+              break
+            fi
+            sleep 2
+          done
+
+          python - <<'PY'
+          import json
+          with open("/tmp/lab5-health.json", encoding="utf-8") as f:
+              health = json.load(f)
+          assert health.get("status") == "healthy", health
+          assert health.get("database") is True, health
+          assert health.get("redis") is True, health
+          print("Health check:", health)
+          PY
+
+          curl -fsS -X POST http://127.0.0.1:8018/notes \
+            -H "Content-Type: application/json" \
+            -d '{"text":"Kubernetes persistence CI check"}'
+
+          curl -fsS http://127.0.0.1:8018/notes >/tmp/lab5-notes-before.json
+          grep -q "Kubernetes persistence CI check" /tmp/lab5-notes-before.json
+
+          kubectl delete pod -l app=postgres --wait=false
+          kubectl wait --for=condition=Ready pod -l app=postgres --timeout=240s
+          sleep 5
+
+          curl -fsS http://127.0.0.1:8018/notes >/tmp/lab5-notes-after.json
+          grep -q "Kubernetes persistence CI check" /tmp/lab5-notes-after.json
+
+          kubectl describe pod -l app=app | grep -E "Readiness|Liveness"
+          echo "Kubernetes deployment, health checks and PostgreSQL persistence passed."
