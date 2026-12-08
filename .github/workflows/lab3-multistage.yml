@@ -51,5 +51,7 @@ jobs:
           docker rm -f lab3-multistage-test
           exit 1
 
-      - name: Show final image size
-        run: docker image inspect annin-assistant:lab3-multistage --format '{{.Size}} bytes'
+      - name: Compare image sizes
+        run: |
+          docker image inspect annin-assistant:lab3-single-stage --format 'single-stage={{.Size}} bytes'
+          docker image inspect annin-assistant:lab3-multistage --format 'multi-stage={{.Size}} bytes'
