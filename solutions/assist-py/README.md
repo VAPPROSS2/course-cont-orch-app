@@ -130,15 +130,15 @@ minikube stop
 
 ### Чем Kubernetes в ЛР5 отличается от Docker Compose в ЛР4
 
-В ЛР4 стек запускался как Compose-проект на одном Docker-хосте. Масштабирование приложения выполнялось параметром \`--scale app=3\`. В ЛР5 Kubernetes управляет ресурсами кластера:
+В ЛР4 стек запускался как Compose-проект на одном Docker-хосте. Масштабирование приложения выполнялось параметром `--scale app=3`. В ЛР5 Kubernetes управляет ресурсами кластера:
 
 | В ЛР4 (Compose) | В ЛР5 (Kubernetes) |
 | --- | --- |
 | Compose-сервис и контейнер | Pod, которым управляет Deployment |
-| \`docker compose up -d\` | \`kubectl apply -f k8s/\` |
+| `docker compose up -d` | `kubectl apply -f k8s/` |
 | Имена сервисов в сети Compose | DNS-имена Service типа ClusterIP |
-| Публикация портов через \`ports\` | NodePort для внешнего доступа к приложению |
-| Файл \`.env\` | ConfigMap и Secret |
+| Публикация портов через `ports` | NodePort для внешнего доступа к приложению |
+| Файл `.env` | ConfigMap и Secret |
 | Именованный Docker volume | PersistentVolumeClaim |
 | Docker HEALTHCHECK | ReadinessProbe и LivenessProbe |
 
