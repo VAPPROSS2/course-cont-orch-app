@@ -18,6 +18,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Build the regular single-stage image
+        run: |
+          docker build \
+            -f solutions/assist-py/Dockerfile \
+            -t annin-assistant:lab3-single-stage \
+            solutions/assist-py
+
       - name: Build multi-stage image
         run: |
           docker build \
