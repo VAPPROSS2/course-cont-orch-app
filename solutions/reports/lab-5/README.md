@@ -23,6 +23,20 @@
 5. [Сохранение заметок после перезапуска PostgreSQL](images/step-05-postgres-persistence.png)
 6. [ReadinessProbe, LivenessProbe и Ready=True](images/step-06-probes.png)
 
+
+## Чем ЛР5 отличается от ЛР4
+
+В ЛР4 приложение, PostgreSQL и Redis запускались через Docker Compose. В ЛР5 те же компоненты перенесены в Kubernetes:
+
+- Compose-сервисы заменены Pod и Deployment.
+- Внутренние адреса PostgreSQL и Redis выдаются через ClusterIP Service.
+- Для внешнего доступа к приложению используется NodePort 30081.
+- Настройки вынесены в ConfigMap, секреты — в Secret.
+- Docker volume для базы заменён на PersistentVolumeClaim.
+- Вместо одного Docker HEALTHCHECK дополнительно настроены ReadinessProbe и LivenessProbe.
+
+В ЛР5 используется локальный одноузловой кластер Minikube. Вторая физическая машина для этой работы не нужна. Подробное сравнение и объяснение проб добавлены в \`Paper.tex\`.
+
 ## Результат
 
 - Приложение, PostgreSQL и Redis работают в Kubernetes.
