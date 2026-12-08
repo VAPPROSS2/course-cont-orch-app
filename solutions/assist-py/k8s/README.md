@@ -45,6 +45,41 @@ curl "$APP_URL/health"
 minikube service app --url
 ~~~
 
+
+## Полная проверка после применения манифестов
+
+Для этой лабораторной достаточно одного узла Minikube на том же компьютере. Вторая физическая машина не нужна.
+
+После команды \`kubectl apply -f k8s/\` дождитесь готовности всех трёх компонентов:
+
+\`\`\`bash
+kubectl wait --for=condition=Ready pod -l app=postgres --timeout=180s
+kubectl wait --for=condition=Ready pod -l app=redis --timeout=180s
+kubectl wait --for=condition=Ready pod -l app=app --timeout=180s
+kubectl get pods -o wide
+kubectl get services
+kubectl get pvc
+\`\`\`
+
+Затем проверьте API и кэш. Первый запрос погоды должен прийти из внешнего API, повторный — из Redis:
+
+\`\`\`bash
+APP_URL="http://$(minikube ip):30081"
+curl "$APP_URL/"
+curl "$APP_URL/health"
+curl "$APP_URL/weather/Moscow"
+curl "$APP_URL/weather/Moscow"
+\`\`\`
+
+Для проверки проб:
+
+\`\`\`bash
+kubectl describe pod -l app=app
+kubectl get pods
+\`\`\`
+
+В описании Pod должны быть указаны Readiness и Liveness, а в состоянии Pod — \`Ready\`. Если NodePort не открывается напрямую, получите адрес через \`minikube service app --url\`.
+
 ## Остановка
 
 ~~~bash
